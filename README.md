@@ -1,91 +1,74 @@
 # garmin-voice-memo
 
-macOS CLI that pulls voice notes off a Garmin watch over USB, transcribes them locally with Whisper, and stores audio + text on disk. Plug the watch in, run one command — new notes are downloaded and transcribed. No cloud, no accounts.
+Copies voice notes from a Garmin watch to your Mac over USB and turns them into text with Whisper. Fully offline — no cloud, no accounts.
 
-## Why
+Why: Garmin gives you **no way** to sync Voice Notes — not Connect, not Express, not the phone. USB is the only way out. This tool automates it.
 
-Garmin watches with the built-in **Voice Notes** app record `.wav` files into the watch's `audio` folder, but Garmin provides **no way to sync them**: not via Garmin Connect, not via Garmin Express, not via the phone. The only way out is a USB (MTP) connection — and macOS doesn't even support MTP natively. This tool automates that last resort into a background "plug in and forget" flow.
-
-## Supported devices
-
-| Device | Status |
-|---|---|
-| Garmin fenix 8 – 51mm, Solar | ✅ tested |
-| fenix 8 series (43/47 mm, AMOLED/Solar), Enduro 3 | untested, should work |
-| Forerunner 570 / 970 | untested, should work |
-| Venu 3 / 3S / 4 | untested, should work |
-
-Any Garmin watch with the built-in Voice Notes app should work, since they all expose recordings as `.wav` files in an `audio` folder over MTP. If you confirm another model works (or doesn't), please open an issue.
-
-## Requirements
-
-- macOS (Apple Silicon or Intel)
-- [libmtp](https://github.com/libmtp/libmtp): `brew install libmtp`
-- [openai-whisper](https://github.com/openai/whisper): `pip install openai-whisper` (for transcription)
-- Go 1.22+ (to build)
-
-## Install
+## Install (once)
 
 ```sh
+brew install libmtp go
+pip install openai-whisper
 git clone https://github.com/smoreg/garmin-voice-memo.git
-cd garmin-voice-memo
-make install    # builds and copies gvmemo to ~/bin
+cd garmin-voice-memo && make install    # installs gvmemo into ~/bin
 ```
 
-## Usage
+## Use
 
-Plug the watch in and run:
-
-```sh
-gvmemo          # download new notes + transcribe (same as "gvmemo sync")
-```
-
-Other commands:
-
-```sh
-gvmemo probe        # watch reachable? what would sync?
-gvmemo status       # ledger summary
-gvmemo connected    # exit 0 if a Garmin device is on USB (for scripting)
-gvmemo pending      # JSON list of transcripts not yet consumed downstream
-gvmemo mark-synced --all | <key>...   # acknowledge consumed transcripts
-```
-
-## How it works
-
-1. **Download** — voice notes are listed via `mtp-files`/`mtp-folders` (libmtp) from the watch's `audio` folder and fetched with `mtp-getfile`. Files are never deleted from the watch.
-2. **Deduplicate** — `state.json` keeps a ledger keyed by `filename|size`; already-synced notes are skipped forever, and a SHA-256 of each download is recorded.
-3. **Transcribe** — each new `.wav` goes through local Whisper (`small` model by default). The text is saved as Markdown with frontmatter (source file, size, hash, download time) so downstream pipelines can match text back to audio.
-4. **Hand off** — external note pipelines read `gvmemo pending` (JSON) and acknowledge with `gvmemo mark-synced`, using the `brain_synced` flag in the ledger as their dedup cursor. Nothing is ever imported twice.
-
-### Data layout
+1. Plug the watch in (quit Garmin Express first).
+2. Run:
 
 ```
-~/Library/Application Support/garmin-voice-memo/
-├── audio/         # original .wav files from the watch
-├── transcripts/   # one .md per note (frontmatter + text)
-├── state.json     # dedup ledger
-└── config.json    # optional settings
+$ gvmemo
+scanning watch over MTP...
+downloading 2026-08-01_10-52-03.wav (1234567 bytes)
+transcribing 2026-08-01_10-52-03.wav ...
+sync done: 1 downloaded, 1 transcribed, 12 notes tracked
 ```
 
-### Configuration
+Result in `~/Library/Application Support/garmin-voice-memo/`:
 
-`config.json` (all fields optional):
+- `audio/` — original `.wav` files
+- `transcripts/` — the text, one `.md` per note
+
+Nothing is downloaded twice (ledger in `state.json`). Nothing is ever deleted from the watch.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `gvmemo` | download new notes + transcribe (same as `gvmemo sync`) |
+| `gvmemo probe` | dry run: is the watch reachable, what would sync? |
+| `gvmemo status` | ledger summary |
+| `gvmemo connected` | exit 0 if a Garmin watch is on USB (for scripts) |
+| `gvmemo pending` | JSON: transcripts your pipeline hasn't imported yet |
+| `gvmemo mark-synced --all \| <key>...` | mark them imported |
+
+`pending` + `mark-synced` let any external tool (note pipelines, Obsidian importers, …) pick up each transcript exactly once.
+
+## Config (optional)
+
+`~/Library/Application Support/garmin-voice-memo/config.json`:
 
 ```json
-{
-  "whisper_bin": "/path/to/whisper",
-  "whisper_model": "small",
-  "language": "ru"
-}
+{ "whisper_model": "small", "language": "ru" }
 ```
 
-`language` is passed to Whisper; leave it out for auto-detection. Environment overrides: `GVMEMO_DIR` (data directory), `GVMEMO_WHISPER` (whisper binary).
+- `whisper_model`: `tiny` / `base` / `small` (default) / `medium` / `large` — bigger = better + slower
+- `language`: `ru`, `en`, … — omit to autodetect
+- env overrides: `GVMEMO_DIR` (data folder), `GVMEMO_WHISPER` (whisper binary)
 
-## Limitations
+## If it doesn't work
 
-- Only one MTP client can talk to the watch at a time — quit Garmin Express, OpenMTP, or Android File Transfer if `probe` can't connect.
-- MTP enumeration is slow on a watch full of music; the first listing can take a minute.
-- Recording timestamps are not available over MTP; the original filename (which encodes the date on fenix 8) is the source of truth.
+- **Watch not found** — only one app can use MTP at a time: quit Garmin Express / OpenMTP / Android File Transfer, replug, retry.
+- **Listing takes a minute** — normal, especially with music on the watch.
+- **Transcription failed** — audio is already safe on disk; the next `gvmemo` run retries it.
+
+## Supported watches
+
+Tested: **fenix 8 – 51mm, Solar** ✅
+
+Should work on any watch with the built-in Voice Notes app (fenix 8 series, Enduro 3, Forerunner 570/970, Venu 3/4) — they all store notes as `.wav` in an `audio` folder over MTP. Confirmations welcome via issues.
 
 ## License
 

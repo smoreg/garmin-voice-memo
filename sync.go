@@ -190,18 +190,18 @@ func cmdStatus() error {
 	if err != nil {
 		return err
 	}
-	pendingTranscript, pendingBrain := 0, 0
+	pendingTranscript, pendingConsume := 0, 0
 	for _, r := range st.Files {
 		if r.TranscriptPath == "" {
 			pendingTranscript++
 		}
-		if !r.BrainSynced {
-			pendingBrain++
+		if !r.Consumed {
+			pendingConsume++
 		}
 	}
 	log.Printf("app dir:      %s", appDir())
 	log.Printf("notes tracked:  %d", len(st.Files))
 	log.Printf("awaiting transcription: %d", pendingTranscript)
-	log.Printf("not yet in downstream sync (brain_synced=false): %d", pendingBrain)
+	log.Printf("not yet consumed downstream: %d", pendingConsume)
 	return nil
 }

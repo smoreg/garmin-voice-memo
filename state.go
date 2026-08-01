@@ -12,8 +12,8 @@ import (
 // State is the dedup ledger. A voice note is identified by filename+size as
 // reported over MTP, so already-downloaded notes are never fetched again —
 // even after they are moved or post-processed locally. sha256 is recorded
-// after download for downstream pipelines. BrainSynced is reserved for an
-// external note-sync integration and is never set by gvmemo itself.
+// after download for downstream pipelines. Consumed is set only via
+// `gvmemo mark-synced`, never by sync itself.
 
 type FileRecord struct {
 	Filename       string     `json:"filename"`
@@ -23,7 +23,7 @@ type FileRecord struct {
 	AudioPath      string     `json:"audio_path"`
 	TranscriptPath string     `json:"transcript_path,omitempty"`
 	TranscribedAt  *time.Time `json:"transcribed_at,omitempty"`
-	BrainSynced    bool       `json:"brain_synced"`
+	Consumed       bool       `json:"consumed"`
 }
 
 type State struct {

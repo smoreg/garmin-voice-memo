@@ -13,7 +13,7 @@ import (
 
 // Downstream integration: external note pipelines consume transcripts via
 // `gvmemo pending` and acknowledge them with `gvmemo mark-synced`, so the
-// brain_synced flag in state.json acts as their dedup cursor.
+// consumed flag in state.json acts as their dedup cursor.
 
 func usbPresent() bool {
 	out, err := exec.Command("/usr/sbin/ioreg", "-p", "IOUSB", "-l").Output()
@@ -39,7 +39,7 @@ func cmdPending() error {
 	}
 	items := []pendingItem{}
 	for key, r := range st.Files {
-		if r.TranscriptPath == "" || r.BrainSynced {
+		if r.TranscriptPath == "" || r.Consumed {
 			continue
 		}
 		items = append(items, pendingItem{
@@ -67,7 +67,7 @@ func cmdMarkSynced(args []string) error {
 	if args[0] == "--all" {
 		for _, r := range st.Files {
 			if r.TranscriptPath != "" {
-				r.BrainSynced = true
+				r.Consumed = true
 			}
 		}
 	} else {
@@ -76,7 +76,7 @@ func cmdMarkSynced(args []string) error {
 			if !ok {
 				return fmt.Errorf("unknown key: %q", key)
 			}
-			r.BrainSynced = true
+			r.Consumed = true
 		}
 	}
 	return st.save()
