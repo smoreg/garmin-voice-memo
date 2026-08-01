@@ -6,44 +6,49 @@ import (
 	"os"
 )
 
-const version = "0.1.0"
+const version = "0.2.0"
 
 func usage() {
 	fmt.Fprint(os.Stderr, `gvmemo — sync Garmin voice notes to your Mac over USB
 
-Usage: gvmemo <command>
+Usage: gvmemo [command]
+
+Running gvmemo with no command is the same as "gvmemo sync".
 
 Commands:
-  probe            Check that the watch is reachable over MTP and show what would sync
-  sync             Download new voice notes, transcribe them, update state
-  status           Show sync state and pending items
-  agent-tick       One background iteration (used by the LaunchAgent)
-  install-agent    Install the launchd agent (auto-sync when the watch is plugged in)
-  uninstall-agent  Remove the launchd agent
-  version          Print version
+  sync         Download new voice notes from the watch and transcribe them
+  probe        Check that the watch is reachable over MTP and show what would sync
+  status       Show sync state and pending items
+  pending      List transcribed notes not yet consumed downstream (JSON)
+  mark-synced  Mark notes as consumed: gvmemo mark-synced --all | <key>...
+  connected    Exit 0 if a Garmin device is on USB, 1 otherwise
+  version      Print version
 `)
 }
 
 func main() {
 	log.SetFlags(0)
-	if len(os.Args) < 2 {
-		usage()
-		os.Exit(2)
+	args := os.Args[1:]
+	cmd := "sync"
+	if len(args) > 0 {
+		cmd = args[0]
 	}
 	var err error
-	switch os.Args[1] {
-	case "probe":
-		err = cmdProbe()
+	switch cmd {
 	case "sync":
 		err = runSyncLocked()
+	case "probe":
+		err = cmdProbe()
 	case "status":
 		err = cmdStatus()
-	case "agent-tick":
-		err = cmdAgentTick()
-	case "install-agent":
-		err = cmdInstallAgent()
-	case "uninstall-agent":
-		err = cmdUninstallAgent()
+	case "pending":
+		err = cmdPending()
+	case "mark-synced":
+		err = cmdMarkSynced(args[1:])
+	case "connected":
+		if !usbPresent() {
+			os.Exit(1)
+		}
 	case "version":
 		fmt.Println(version)
 	case "help", "-h", "--help":
@@ -53,6 +58,6 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		log.Fatalf("gvmemo %s: %v", os.Args[1], err)
+		log.Fatalf("gvmemo %s: %v", cmd, err)
 	}
 }

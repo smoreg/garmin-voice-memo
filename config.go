@@ -25,12 +25,11 @@ func appDir() string {
 
 func audioDir() string       { return filepath.Join(appDir(), "audio") }
 func transcriptsDir() string { return filepath.Join(appDir(), "transcripts") }
-func logsDir() string        { return filepath.Join(appDir(), "logs") }
 func configPath() string     { return filepath.Join(appDir(), "config.json") }
 func statePath() string      { return filepath.Join(appDir(), "state.json") }
 
 func ensureDirs() error {
-	for _, d := range []string{appDir(), audioDir(), transcriptsDir(), logsDir()} {
+	for _, d := range []string{appDir(), audioDir(), transcriptsDir()} {
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}

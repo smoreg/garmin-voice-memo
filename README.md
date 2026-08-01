@@ -1,6 +1,6 @@
 # garmin-voice-memo
 
-Background macOS tool that pulls voice notes off a Garmin watch over USB, transcribes them locally with Whisper, and stores audio + text on disk. Plug the watch in — new notes are downloaded and transcribed automatically. No cloud, no accounts.
+macOS CLI that pulls voice notes off a Garmin watch over USB, transcribes them locally with Whisper, and stores audio + text on disk. Plug the watch in, run one command — new notes are downloaded and transcribed. No cloud, no accounts.
 
 ## Why
 
@@ -29,36 +29,42 @@ Any Garmin watch with the built-in Voice Notes app should work, since they all e
 ```sh
 git clone https://github.com/smoreg/garmin-voice-memo.git
 cd garmin-voice-memo
-make install            # builds and copies gvmemo to ~/bin
-gvmemo install-agent    # background auto-sync on watch plug-in
+make install    # builds and copies gvmemo to ~/bin
 ```
 
 ## Usage
 
+Plug the watch in and run:
+
 ```sh
-gvmemo probe    # watch reachable? what would sync?
-gvmemo sync     # one manual sync: download new notes + transcribe
-gvmemo status   # ledger summary
+gvmemo          # download new notes + transcribe (same as "gvmemo sync")
 ```
 
-With the agent installed you normally run nothing: a launchd job checks every 30 seconds whether a Garmin device is on USB and runs one sync per plug-in session.
+Other commands:
+
+```sh
+gvmemo probe        # watch reachable? what would sync?
+gvmemo status       # ledger summary
+gvmemo connected    # exit 0 if a Garmin device is on USB (for scripting)
+gvmemo pending      # JSON list of transcripts not yet consumed downstream
+gvmemo mark-synced --all | <key>...   # acknowledge consumed transcripts
+```
 
 ## How it works
 
-1. **Detect** — a LaunchAgent polls `ioreg` for Garmin's USB vendor ID (`0x091e`). A session marker ensures the watch is synced once per plug-in, not hammered while charging (up to 3 retries if a sync fails).
-2. **Download** — voice notes are listed via `mtp-files`/`mtp-folders` (libmtp) from the watch's `audio` folder and fetched with `mtp-getfile`. Files are never deleted from the watch.
-3. **Deduplicate** — `state.json` keeps a ledger keyed by `filename|size`; already-synced notes are skipped forever, and a SHA-256 of each download is recorded.
-4. **Transcribe** — each new `.wav` goes through local Whisper (`small` model by default). The text is saved as Markdown with frontmatter (source file, size, hash, download time) so downstream pipelines can match text back to audio.
+1. **Download** — voice notes are listed via `mtp-files`/`mtp-folders` (libmtp) from the watch's `audio` folder and fetched with `mtp-getfile`. Files are never deleted from the watch.
+2. **Deduplicate** — `state.json` keeps a ledger keyed by `filename|size`; already-synced notes are skipped forever, and a SHA-256 of each download is recorded.
+3. **Transcribe** — each new `.wav` goes through local Whisper (`small` model by default). The text is saved as Markdown with frontmatter (source file, size, hash, download time) so downstream pipelines can match text back to audio.
+4. **Hand off** — external note pipelines read `gvmemo pending` (JSON) and acknowledge with `gvmemo mark-synced`, using the `brain_synced` flag in the ledger as their dedup cursor. Nothing is ever imported twice.
 
 ### Data layout
 
 ```
 ~/Library/Application Support/garmin-voice-memo/
-├── audio/           # original .wav files from the watch
-├── transcripts/     # one .md per note (frontmatter + text)
-├── state.json       # dedup ledger
-├── config.json      # optional settings
-└── logs/agent.log   # background agent log
+├── audio/         # original .wav files from the watch
+├── transcripts/   # one .md per note (frontmatter + text)
+├── state.json     # dedup ledger
+└── config.json    # optional settings
 ```
 
 ### Configuration
@@ -74,8 +80,6 @@ With the agent installed you normally run nothing: a launchd job checks every 30
 ```
 
 `language` is passed to Whisper; leave it out for auto-detection. Environment overrides: `GVMEMO_DIR` (data directory), `GVMEMO_WHISPER` (whisper binary).
-
-Each record in `state.json` also carries a `brain_synced` flag that gvmemo itself never sets — it is reserved for external note-taking pipelines that consume the transcripts and want their own dedup cursor.
 
 ## Limitations
 
